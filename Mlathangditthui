@@ -1,0 +1,156 @@
+repeat task.wait() until game:IsLoaded()
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local VirtualUser = game:GetService("VirtualUser")
+local LP = Players.LocalPlayer
+
+-- TẠO NÚT MỞ MENU
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = game.CoreGui
+
+local OpenButton = Instance.new("ImageButton")
+OpenButton.Size = UDim2.new(0,50,0,50)
+OpenButton.Position = UDim2.new(0.1,0,0.15,0)
+OpenButton.BackgroundColor3 = Color3.fromRGB(20,20,20)
+OpenButton.Image = "rbxassetid://80608024498611"
+OpenButton.Draggable = true
+OpenButton.Parent = ScreenGui
+Instance.new("UICorner", OpenButton).CornerRadius = UDim.new(1,0)
+
+-- SỬA LỖI DUY NHẤT CỦA BẠN: DÒNG LOAD FLUENT
+local Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
+
+local Window = Fluent:CreateWindow({
+    Title = "TEKARU HUB",
+    SubTitle = "BY TEKARU HUB LIMITED",
+    TabWidth = 160,
+    Size = UDim2.fromOffset(450, 300),
+    Acrylic = true,
+    Theme = "Dark",
+    MinimizeKey = Enum.KeyCode.Delete
+})
+
+local Tab = Window:AddTab({ Title = "BOSS", Icon = "swords" })
+
+-- BIẾN TOÀN CỤC (GIỮ NGUYÊN CỦA BẠN)
+local Farming = false
+local AutoClick = false
+local PhaseTimer = 0
+local CurrentPhase = "spin"
+
+Tab:AddParagraph({Title = "CHÚC CÁC BẠN LẤY ĐƯỢC ĐINH BA"})
+
+Tab:AddToggle("farm", {
+    Title = "BẬT FARM BOSS",
+    Default = false,
+    Callback = function(v)
+        Farming = v
+        if v then
+            PhaseTimer = 0
+            CurrentPhase = "spin"
+        end
+    end
+})
+
+Tab:AddToggle("autoclick", {
+    Title = "AUTO ĐÁNH",
+    Default = false,
+    Callback = function(v) AutoClick = v end
+})
+
+Tab:AddInput("dist",   {Title = "khoảng cách",   Default = "17", Numeric = true})
+Tab:AddInput("speed",  {Title = "Tốc độ xoay",   Default = "40", Numeric = true})
+Tab:AddInput("height", {Title = "Độ cao ",       Default = "9",  Numeric = true})
+
+-- GIỮ NGUYÊN HÀM TÌM BOSS CỦA BẠN
+local function GetBoss()
+    local closest = nil
+    local minDist = math.huge
+    local myRoot = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+    if not myRoot then return nil end
+
+    for _, v in workspace:GetDescendants() do
+        if v:IsA("Model") and v:FindFirstChild("Humanoid") and v:FindFirstChild("HumanoidRootPart") and v.Humanoid.Health > 0 then
+            local name = v.Name:lower()
+            if name:find("boss") or name:find("npc2") then
+                local dist = (v.HumanoidRootPart.Position - myRoot.Position).Magnitude
+                if dist < minDist then
+                    minDist = dist
+                    closest = v
+                end
+            end
+        end
+    end
+    return closest
+end
+
+-- GIỮ NGUYÊN AUTO CLICK CỦA BẠN (ĐÃ FIX TẮT ĐƯỢC)
+local ClickConnection
+spawn(function()
+    while task.wait(0.01) do
+        if AutoClick and LP.Character then
+            if not ClickConnection then
+                ClickConnection = RunService.Heartbeat:Connect(function()
+                    VirtualUser:ClickButton1(Vector2.new())
+                end)
+            end
+        else
+            if ClickConnection then ClickConnection:Disconnect() ClickConnection = nil end
+        end
+    end
+end)
+
+-- GIỮ NGUYÊN 100% CƠ CHẾ ĐÁNH BOSS CŨ CỦA BẠN
+RunService.Heartbeat:Connect(function(dt)
+    if not Farming then return end
+
+    local char = LP.Character or LP.CharacterAdded:Wait()
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    local boss = GetBoss()
+    if not boss or not boss:FindFirstChild("HumanoidRootPart") or boss.Humanoid.Health <= 0 then
+        PhaseTimer = 0
+        CurrentPhase = "spin"
+        task.wait(0.5)
+        return
+    end
+
+    local bpos = boss.HumanoidRootPart.Position
+    local dist = tonumber(Fluent.Options.dist.Value) or 17
+    local speed = tonumber(Fluent.Options.speed.Value) or 40
+    local height = tonumber(Fluent.Options.height.Value) or 9
+
+    PhaseTimer = PhaseTimer + dt
+
+    if CurrentPhase == "spin" then
+        local angle = tick() * speed
+        local offset = Vector3.new(math.cos(angle) * dist, 0, math.sin(angle) * dist)
+        root.CFrame = CFrame.new(bpos + offset, bpos)
+
+        if PhaseTimer >= 2 then
+            PhaseTimer = 0
+            CurrentPhase = "head"
+        end
+
+    elseif CurrentPhase == "head" then
+        local headPos = Vector3.new(bpos.X, bpos.Y + height, bpos.Z)
+        root.CFrame = CFrame.new(headPos, bpos)
+
+        if PhaseTimer >= 2 then
+            PhaseTimer = 0
+            CurrentPhase = "spin"
+        end
+    end
+end)
+
+-- MỞ MENU
+local opened = false
+OpenButton.MouseButton1Click:Connect(function()
+    opened = not opened
+    if opened then Window:Show() else Window:Minimize() end
+end)
+
+Fluent:Notify({Title = "TEKARU HUB", Content = "thông báo chỉ còn 2 tháng nữa là Tết!"})
